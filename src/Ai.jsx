@@ -455,7 +455,7 @@ I was thoughtfully created by Ziya Rashid, a talented software developer, who de
 
           {loading && (
             <div aria-live="assertive" className="typing-indicator">
-              AI is typing<TypingDots />
+              ZiyAI is typing<TypingDots />
             </div>
           )}
         </section>
