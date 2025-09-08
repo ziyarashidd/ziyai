@@ -4,13 +4,20 @@ import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import './ai.css';
 
 const Ai = () => {
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(() => {
+    const saved = localStorage.getItem('chatMessages');
+    return saved ? JSON.parse(saved) : [];
+  });
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedCodeIndex, setCopiedCodeIndex] = useState(null);
   const [copiedMsgIndex, setCopiedMsgIndex] = useState(null);
   const chatboxRef = useRef(null);
   const [autoScroll, setAutoScroll] = useState(true);
+
+  useEffect(() => {
+    localStorage.setItem('chatMessages', JSON.stringify(messages));
+  }, [messages]);
 
   const handleScroll = () => {
     if (!chatboxRef.current) return;
@@ -43,7 +50,9 @@ const Ai = () => {
   }, [messages, autoScroll]);
 
   const formatTime = (date) => {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const d = date instanceof Date ? date : new Date(date);
+    if (isNaN(d)) return '';
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
   const copyToClipboard = (text, type, index) => {
@@ -324,6 +333,20 @@ Press Enter to send, Shift+Enter for newline.
     }
   };
 
+  // Clear chat and localStorage
+  const clearChat = () => {
+    setMessages([]);
+    localStorage.removeItem('chatMessages');
+  };
+
+  // Prepare messages for AI chat API
+  const prepareChatMessages = () => {
+    return messages.map((msg) => ({
+      role: msg.sender === 'user' ? 'user' : 'assistant',
+      content: msg.text,
+    }));
+  };
+
   const handleSend = async () => {
     if (!input.trim()) return;
 
@@ -334,7 +357,7 @@ Press Enter to send, Shift+Enter for newline.
     setLoading(true);
 
     if (userInput.toLowerCase() === '/clear') {
-      setMessages([]);
+      clearChat();
       setLoading(false);
       return;
     }
@@ -358,7 +381,7 @@ Press Enter to send, Shift+Enter for newline.
     if (creatorQuestions.some((regex) => regex.test(userInput))) {
       const creatorAnswer = `
 I was thoughtfully created by Ziya Rashid, a talented software developer, who dedicated his skills and expertise to bring me to life. His expertise ensures that I am capable, reliable, and continuously improving to serve users better.
-    `.trim();
+      `.trim();
       await streamText(creatorAnswer);
       setLoading(false);
       return;
@@ -386,7 +409,11 @@ I was thoughtfully created by Ziya Rashid, a talented software developer, who de
           await streamText('Sorry, no images were returned.');
         }
       } else {
-        const response = await window.puter.ai.chat(userInput, { model: 'gpt-4.1-nano' });
+        // Send full chat history + current user input to AI
+        const chatHistory = prepareChatMessages();
+        chatHistory.push({ role: 'user', content: userInput });
+
+        const response = await window.puter.ai.chat(chatHistory, { model: 'gpt-4.1-nano' });
         const aiText = response.message.content;
 
         if (containsCodeBlock(aiText)) {
@@ -418,7 +445,6 @@ I was thoughtfully created by Ziya Rashid, a talented software developer, who de
           <h4 className="chatbot-title">ZiyAI</h4>
         </header>
 
-
         <section
           className="chatbox"
           ref={chatboxRef}
@@ -429,7 +455,7 @@ I was thoughtfully created by Ziya Rashid, a talented software developer, who de
         >
           {messages.length === 0 && (
             <p className="empty-message">
-              Welcome! I'm <code>ZiyAI!</code>  Ready to help – what can I do for you?
+              Welcome! I'm <code>ZiyAI!</code> Ready to help – what can I do for you?
             </p>
           )}
 
@@ -440,7 +466,7 @@ I was thoughtfully created by Ziya Rashid, a talented software developer, who de
               aria-label={`${msg.sender === 'user' ? 'User  ' : 'AI'} message`}
             >
               {renderMessageContent(msg, idx)}
-              <time dateTime={msg.timestamp?.toISOString()}>
+              <time dateTime={msg.timestamp ? new Date(msg.timestamp).toISOString() : undefined}>
                 {msg.timestamp ? formatTime(new Date(msg.timestamp)) : ''}
               </time>
               {msg.sender === 'ai' && (
@@ -455,7 +481,7 @@ I was thoughtfully created by Ziya Rashid, a talented software developer, who de
 
           {loading && (
             <div aria-live="assertive" className="typing-indicator">
-              ZiyAI is typing<TypingDots />
+              AI is typing<TypingDots />
             </div>
           )}
         </section>
@@ -480,7 +506,7 @@ I was thoughtfully created by Ziya Rashid, a talented software developer, who de
             <SendIcon />
           </button>
           <button
-            onClick={() => setMessages([])}
+            onClick={clearChat}
             disabled={loading || messages.length === 0}
             aria-disabled={loading || messages.length === 0}
             className="clear-btn"
